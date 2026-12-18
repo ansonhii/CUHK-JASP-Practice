@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CUHK JASP 全科＋聽力模擬器｜Final Test 備考系統</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts (Noto Sans TC / JP) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 引入 Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', '"Inter"', 'sans-serif'],
+                        jp: ['"Noto Sans JP"', '"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        wafu: {
+                            navy: '#1B365D',
+                            navyLight: '#2A4B7C',
+                            indigo: '#3B5998',
+                            paper: '#F7F5F0',
+                            card: '#FFFFFF',
+                            accent: '#C94A38',
+                            sage: '#4A7C59',
+                            sand: '#E8E3D9',
+                            ink: '#2C2E33',
+                            muted: '#6E7278',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F7F5F0;
+            color: #2C2E33;
+            background-image: radial-gradient(#E8E3D9 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #F7F5F0; }
+        ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+        @keyframes soundwave {
+            0%, 100% { height: 6px; }
+            50% { height: 22px; }
+        }
+        .wave-bar {
+            width: 3px;
+            height: 6px;
+            border-radius: 9999px;
+            background-color: currentColor;
+            transition: height 0.2s ease;
+        }
+        .playing .wave-bar:nth-child(1) { animation: soundwave 0.8s ease-in-out infinite 0.0s; }
+        .playing .wave-bar:nth-child(2) { animation: soundwave 0.8s ease-in-out infinite 0.15s; }
+        .playing .wave-bar:nth-child(3) { animation: soundwave 0.8s ease-in-out infinite 0.3s; }
+        .playing .wave-bar:nth-child(4) { animation: soundwave 0.8s ease-in-out infinite 0.45s; }
+        .playing .wave-bar:nth-child(5) { animation: soundwave 0.8s ease-in-out infinite 0.2s; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-wafu-navy text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
+                    <i data-lucide="graduation-cap" class="w-5 h-5 text-amber-200"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-wide flex items-center gap-2">
+                        CUHK JASP 全科模擬器
+                        <span class="text-[10px] font-medium bg-wafu-accent text-white px-2 py-0.5 rounded-full uppercase tracking-wider">Final Test</span>
+                    </h1>
+                    <p class="text-xs text-slate-300">自訂教材範圍｜翻譯字詞・文法・閱讀・Podcast 盲聽</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 text-xs text-slate-200 bg-white/10 px-3 py-1.5 rounded-full self-start sm:self-auto">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span id="voiceStatusText">正在偵測日文語音...</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+        <!-- Toast 提示框 -->
+        <div id="toastBox" class="hidden fixed bottom-6 right-6 z-50 max-w-sm bg-wafu-navy text-white px-4 py-3 rounded-xl shadow-xl border border-white/10 flex items-center gap-3 text-sm transition-all">
+            <i data-lucide="info" class="w-4 h-4 text-amber-300 shrink-0"></i>
+            <span id="toastMessage"></span>
+        </div>
+
+        <!-- 1. 全域設定：API Key 與 自訂範圍教材庫 -->
+        <section class="bg-wafu-card rounded-2xl border border-wafu-sand shadow-sm overflow-hidden">
+            <button type="button" onclick="toggleMaterialPanel()" class="w-full px-5 py-3.5 bg-slate-50/80 border-b border-wafu-sand flex items-center justify-between hover:bg-slate-100/70 transition cursor-pointer">
+                <div class="flex items-center gap-2 font-bold text-wafu-navy text-sm">
+                    <i data-lucide="folder-open" class="w-4 h-4 text-wafu-accent"></i>
+                    <span>教材庫與 AI 設定（限制出題範圍）</span>
+                    <span id="materialCountBadge" class="text-[11px] font-medium bg-wafu-navy/10 text-wafu-navy px-2 py-0.5 rounded-full">0 字已載入</span>
+                </div>
+                <i data-lucide="chevron-down" id="materialChevron" class="w-4 h-4 text-wafu-muted transition-transform duration-200"></i>
+            </button>
+
+            <div id="materialPanelBody" class="p-5 space-y-4">
+                <!-- API Key 列 -->
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 pb-4 border-b border-wafu-sand/70">
+                    <div class="flex items-center gap-1.5 text-xs font-semibold text-wafu-navy shrink-0">
+                        <i data-lucide="key-round" class="w-3.5 h-3.5 text-wafu-muted"></i>
+                        <span>Gemini API Key</span>
+                    </div>
+                    <input id="apiKeyInput" type="password" placeholder="貼上 Gemini API Key 以啟用 AI 分析教材並即時出題（自動儲存）" class="flex-1 rounded-xl border border-wafu-sand bg-wafu-paper/50 px-3.5 py-2 text-xs text-wafu-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-wafu-navy/30 focus:border-wafu-navy transition">
+                    <button type="button" onclick="saveMaterialsAndNotify()" class="text-xs font-semibold bg-wafu-navy text-white px-4 py-2 rounded-xl hover:bg-wafu-navyLight transition cursor-pointer shrink-0">
+                        儲存教材與 Key
+                    </button>
+                </div>
+
+                <!-- 三類教材上傳區 -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- 題目參考 -->
+                    <div class="bg-wafu-paper/60 rounded-xl p-3.5 border border-wafu-sand space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-wafu-navy flex items-center gap-1.5">
+                                <i data-lucide="file-text" class="w-3.5 h-3.5 text-wafu-accent"></i> 題目參考
+                            </span>
+                            <label class="text-[11px] font-medium text-wafu-navy bg-white border border-wafu-sand px-2 py-1 rounded-lg cursor-pointer hover:bg-slate-50 transition">
+                                上傳 .txt/.md
+                                <input type="file" accept=".txt,.md,.csv" class="hidden" onchange="handleFileUpload(event, 'matRef')">
+                            </label>
+                        </div>
+                        <textarea id="matRef" rows="4" oninput="updateMaterialStats()" placeholder="貼上 past paper 題型、老師比嘅 sample questions 或考試格式..." class="w-full rounded-lg border border-wafu-sand bg-white p-2.5 text-xs text-wafu-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-wafu-navy/20 resize-y"></textarea>
+                    </div>
+
+                    <!-- 課文 -->
+                    <div class="bg-wafu-paper/60 rounded-xl p-3.5 border border-wafu-sand space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-wafu-navy flex items-center gap-1.5">
+                                <i data-lucide="book-open" class="w-3.5 h-3.5 text-wafu-sage"></i> 課文
+                            </span>
+                            <label class="text-[11px] font-medium text-wafu-navy bg-white border border-wafu-sand px-2 py-1 rounded-lg cursor-pointer hover:bg-slate-50 transition">
+                                上傳 .txt/.md
+                                <input type="file" accept=".txt,.md,.csv" class="hidden" onchange="handleFileUpload(event, 'matText')">
+                            </label>
+                        </div>
+                        <textarea id="matText" rows="4" oninput="updateMaterialStats()" placeholder="貼上教科書課文對話、短文或 lecture 筆記..." class="w-full rounded-lg border border-wafu-sand bg-white p-2.5 text-xs text-wafu-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-wafu-navy/20 resize-y"></textarea>
+                    </div>
+
+                    <!-- 詞庫 -->
+                    <div class="bg-wafu-paper/60 rounded-xl p-3.5 border border-wafu-sand space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-wafu-navy flex items-center gap-1.5">
+                                <i data-lucide="languages" class="w-3.5 h-3.5 text-indigo-600"></i> 詞庫
+                            </span>
+                            <label class="text-[11px] font-medium text-wafu-navy bg-white border border-wafu-sand px-2 py-1 rounded-lg cursor-pointer hover:bg-slate-50 transition">
+                                上傳 .txt/.md
+                                <input type="file" accept=".txt,.md,.csv" class="hidden" onchange="handleFileUpload(event, 'matVocab')">
+                            </label>
+                        </div>
+                        <textarea id="matVocab" rows="4" oninput="updateMaterialStats()" placeholder="貼上考試範圍生字表（例如：食堂 しょくどう 飯堂）..." class="w-full rounded-lg border border-wafu-sand bg-white p-2.5 text-xs text-wafu-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-wafu-navy/20 resize-y"></textarea>
+                    </div>
+                </div>
+                <p class="text-[11px] text-wafu-muted flex items-center gap-1.5">
+                    <i data-lucide="shield-check" class="w-3.5 h-3.5 text-wafu-sage"></i>
+                    所有內容只會儲存在你嘅瀏覽器 (localStorage)。有填寫教材時，AI 會嚴格限定喺你上傳嘅生字同課文範圍內出題。
+                </p>
+            </div>
+        </section>
+
+        <!-- 2. 四大考試範疇分頁 -->
+        <nav class="grid grid-cols-2 sm:grid-cols-4 gap-2.5" role="tablist">
+            <button onclick="switchTab('vocab')" id="tab-vocab" class="tab-btn flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border font-bold text-sm transition cursor-pointer bg-white border-wafu-sand text-wafu-muted hover:text-wafu-navy">
+                <i data-lucide="languages" class="w-4 h-4"></i>
+                <span>1. 翻譯及字詞</span>
+            </button>
+            <button onclick="switchTab('grammar')" id="tab-grammar" class="tab-btn flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border font-bold text-sm transition cursor-pointer bg-white border-wafu-sand text-wafu-muted hover:text-wafu-navy">
+                <i data-lucide="layers" class="w-4 h-4"></i>
+                <span>2. 文法</span>
+            </button>
+            <button onclick="switchTab('reading')" id="tab-reading" class="tab-btn flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border font-bold text-sm transition cursor-pointer bg-white border-wafu-sand text-wafu-muted hover:text-wafu-navy">
+                <i data-lucide="book-open-text" class="w-4 h-4"></i>
+                <span>3. 閱讀</span>
+            </button>
+            <button onclick="switchTab('listening')" id="tab-listening" class="tab-btn flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border font-bold text-sm transition cursor-pointer bg-wafu-navy border-wafu-navy text-white shadow-md">
+                <i data-lucide="headphones" class="w-4 h-4"></i>
+                <span>4. 聽力 Podcast</span>
+            </button>
+        </nav>
+
+        <!-- 3. 難度與複雜度控制列（每個 Task 獨立可調） -->
+        <section class="bg-wafu-card rounded-2xl border border-wafu-sand shadow-sm p-4 sm:p-5">
+            <div class="flex flex-col lg:flex-row lg:items-end gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+                    <div>
+                        <label for="difficultySelect" class="block text-xs font-semibold text-wafu-navy mb-1">難度級別 (Difficulty)</label>
+                        <select id="difficultySelect" class="w-full rounded-xl border border-wafu-sand bg-wafu-paper/50 px-3 py-2 text-sm text-wafu-ink focus:outline-none focus:ring-2 focus:ring-wafu-navy/30">
+                            <option value="JASP1450 / JLPT N5（初級）">JASP1450 / N5（初級）</option>
+                            <option value="JASP1460 / JLPT N4（初中級）" selected>JASP1460 / N4（初中級）</option>
+                            <option value="JLPT N3（進階）">N3（進階）</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="complexitySelect" class="block text-xs font-semibold text-wafu-navy mb-1">題目複雜度 (Complexity)</label>
+                        <select id="complexitySelect" class="w-full rounded-xl border border-wafu-sand bg-wafu-paper/50 px-3 py-2 text-sm text-wafu-ink focus:outline-none focus:ring-2 focus:ring-wafu-navy/30">
+                            <option value="簡單（短句、直接問答）">簡單（短句、直接）</option>
+                            <option value="標準（貼近中大 Final Test 程度）" selected>標準（Final Test 程度）</option>
+                            <option value="進階（長句、多干擾選項、推理）">進階（長句、干擾項多）</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="customTopicInput" class="block text-xs font-semibold text-wafu-navy mb-1">指定主題 / 補充要求</label>
+                        <input id="customTopicInput" type="text" placeholder="可留空，自動按教材出題" class="w-full rounded-xl border border-wafu-sand bg-wafu-paper/50 px-3 py-2 text-sm text-wafu-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-wafu-navy/30">
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="generateSectionBtn" onclick="generateCurrentTab()" class="flex-1 lg:flex-none inline-flex items-center justify-center gap-2 bg-wafu-accent hover:bg-[#b53f2f] text-white font-semibold px-5 py-2.5 rounded-xl shadow-sm transition cursor-pointer disabled:opacity-60">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i>
+                        <span id="generateSectionBtnText">AI 生成本部分練習</span>
+                    </button>
+                    <button onclick="loadDemoForCurrentTab()" class="inline-flex items-center justify-center gap-1.5 bg-wafu-paper hover:bg-wafu-sand/60 border border-wafu-sand text-wafu-navy font-medium px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer" title="載入內建示範卷">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>示範卷</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4A. 聽力 Podcast 專區（盲聽模式＋Beep 音效＋全卷連播） -->
+        <div id="section-listening" class="space-y-6">
+            <!-- Podcast 總播放器 -->
+            <section class="bg-wafu-card rounded-2xl border border-wafu-sand shadow-sm overflow-hidden">
+                <div class="px-5 py-3.5 bg-slate-50/80 border-b border-wafu-sand flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 font-bold text-wafu-navy text-sm">
+                        <i data-lucide="radio" class="w-4 h-4 text-wafu-accent"></i>
+                        全真聽力 Podcast 播放器
+                    </div>
+                    <span class="text-xs font-medium text-wafu-accent bg-wafu-accent/10 px-2.5 py-0.5 rounded-full">
+                        盲聽規定：隱藏問題文字，只顯示題號與選項
+                    </span>
+                </div>
+
+                <div class="p-5 space-y-4">
+                    <div class="bg-wafu-paper rounded-2xl p-4 border border-wafu-sand/80">
+                        <div class="flex items-center justify-between gap-3 mb-2.5">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div id="waveIndicator" class="flex items-center gap-1 text-wafu-navy h-6 shrink-0">
+                                    <div class="wave-bar"></div>
+                                    <div class="wave-bar"></div>
+                                    <div class="wave-bar"></div>
+                                    <div class="wave-bar"></div>
+                                    <div class="wave-bar"></div>
+                                </div>
+                                <span id="playbackStatus" class="text-sm font-medium text-wafu-navy truncate">準備就緒，按「播放整份聽力 Podcast」開始</span>
+                            </div>
+                            <span id="progressText" class="text-xs font-mono font-semibold text-wafu-muted shrink-0">0 / 0</span>
+                        </div>
+                        <div class="w-full h-2 bg-wafu-sand rounded-full overflow-hidden">
+                            <div id="progressBar" class="h-full bg-wafu-navy rounded-full transition-all duration-300" style="width: 0%;"></div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button id="playPodcastBtn" onclick="togglePlayPodcast()" class="inline-flex items-center gap-2 bg-wafu-navy hover:bg-wafu-navyLight text-white font-semibold px-5 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+                                <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+                                <span id="playPodcastBtnText">播放整份聽力 Podcast</span>
+                            </button>
+                            <button id="pauseBtn" onclick="togglePause()" disabled class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 border border-wafu-sand text-wafu-navy font-medium px-4 py-2.5 rounded-xl transition cursor-pointer disabled:opacity-40">
+                                <i data-lucide="pause" class="w-4 h-4"></i>
+                                <span id="pauseBtnText">暫停</span>
+                            </button>
+                            <button onclick="playBeep('task')" class="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 border border-wafu-sand text-wafu-muted text-xs font-medium px-3 py-2.5 rounded-xl transition cursor-pointer" title="試聽提示音">
+                                <i data-lucide="bell" class="w-3.5 h-3.5"></i>
+                                試聽 Beep
+                            </button>
+                        </div>
+
+                        <!-- 語速調整 -->
+                        <div class="flex items-center gap-1 bg-wafu-paper p-1 rounded-xl border border-wafu-sand">
+                            <span class="text-[11px] font-medium text-wafu-muted px-2">語速</span>
+                            <button onclick="setSpeed(0.75)" data-speed="0.75" class="speed-btn text-xs font-medium px-2.5 py-1 rounded-lg text-wafu-navy hover:bg-white cursor-pointer">0.75x</button>
+                            <button onclick="setSpeed(0.9)" data-speed="0.9" class="speed-btn text-xs font-medium px-2.5 py-1 rounded-lg text-wafu-navy hover:bg-white cursor-pointer">0.9x</button>
+                            <button onclick="setSpeed(1.0)" data-speed="1.0" class="speed-btn text-xs font-semibold px-2.5 py-1 rounded-lg bg-wafu-navy text-white cursor-pointer">1.0x</button>
+                            <button onclick="setSpeed(1.15)" data-speed="1.15" class="speed-btn text-xs font-medium px-2.5 py-1 rounded-lg text-wafu-navy hover:bg-white cursor-pointer">1.15x</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 聽力答題紙（隱藏問題文字） -->
+            <div id="listeningTasksContainer" class="space-y-5">
+                <!-- 動態渲染各個 Task -->
+            </div>
+
+            <!-- 聽力交卷與解鎖 -->
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-wafu-card p-4 rounded-2xl border border-wafu-sand shadow-sm">
+                <div id="listeningScoreSummary" class="text-sm font-medium text-wafu-muted">完成所有題號後按右邊「提交全卷」核對答案並解鎖問題原文</div>
+                <div class="flex items-center gap-2">
+                    <button id="submitListeningBtn" onclick="submitListeningExam()" class="bg-wafu-sage hover:bg-[#3d684a] text-white font-semibold px-6 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+                        提交聽力全卷並解鎖原文
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4B. 筆試範疇專區（翻譯及字詞 / 文法 / 閱讀） -->
+        <div id="section-written" class="hidden space-y-5">
+            <div id="writtenHeaderCard" class="bg-wafu-card rounded-2xl border border-wafu-sand shadow-sm p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <h2 id="writtenTitle" class="text-base font-bold text-wafu-navy">翻譯及字詞練習</h2>
+                    <span id="writtenMetaBadge" class="text-xs font-medium bg-wafu-paper text-wafu-muted px-2.5 py-1 rounded-lg border border-wafu-sand">JASP1460 / N4・標準</span>
+                </div>
+                <p id="writtenInstruction" class="text-xs text-wafu-muted">請選出最適合的答案。</p>
+                <!-- 閱讀文章區（只在閱讀模式顯示） -->
+                <div id="readingPassageBox" class="hidden mt-4 p-4 sm:p-5 bg-wafu-paper/80 rounded-xl border border-wafu-sand font-jp text-sm sm:text-base leading-loose text-wafu-ink whitespace-pre-line"></div>
+            </div>
+
+            <div id="writtenQuestionsContainer" class="space-y-4">
+                <!-- 動態渲染 MC 題目 -->
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-wafu-card p-4 rounded-2xl border border-wafu-sand shadow-sm">
+                <div id="writtenScoreSummary" class="text-sm font-medium text-wafu-muted">選擇好答案後按「批改本部分」查看成績與詳細解說</div>
+                <button id="submitWrittenBtn" onclick="submitWrittenExam()" class="bg-wafu-sage hover:bg-[#3d684a] text-white font-semibold px-6 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+                    批改本部分
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <footer class="py-6 text-center text-xs text-wafu-muted border-t border-wafu-sand/60 mt-8">
+        <p>專為香港中文大學 (CUHK) JASP 學生設計｜支援自訂教材庫・Web Audio Beep 提示音・男女雙聲 Podcast 盲聽</p>
+    </footer>
+
+    <script>
+        // ==========================================
+        // 內建示範資料 (Demo Data)
+        // ==========================================
+        const DEMO_LISTENING = {
+            tasks: [
+                {
+                    taskNo: 1,
+                    title: "Task 1：校園生活（4選1 MC）",
+                    dialogue: [
+                        { speaker: "N", label: "旁白", text_jp: "大学の 食堂で、女の 学生と 男の 学生が 話しています。" },
+                        { speaker: "F", label: "女（學生）", text_jp: "あ、もう 1時ですね。次の 授業は 1時半からです。" },
+                        { speaker: "M", label: "男（學生）", text_jp: "ほんとうだ。急がないと 遅れますね。" },
+                        { speaker: "F", label: "女（學生）", text_jp: "わたし 図書館に 本を 返しに 行きますけど、一緒に 行きますか。" },
+                        { speaker: "M", label: "男（學生）", text_jp: "すみません、先に 先生の 研究室に レポートを 出しに 行かなければ なりません。" },
+                        { speaker: "F", label: "女（學生）", text_jp: "そうですか。じゃあ、教室で 会いましょう。" }
+                    ],
+                    questions: [
+                        {
+                            qNo: 1,
+                            format: "mc",
+                            question_jp: "男の 学生は このあと まず 何を しますか。",
+                            question_zh: "男學生跟住首先要做咩？",
+                            options: [
+                                { id: 1, text: "図書館へ 行きます。" },
+                                { id: 2, text: "レポートを 出しに 行きます。" },
+                                { id: 3, text: "教室で 勉強します。" },
+                                { id: 4, text: "食堂で 昼ごはんを 食べます。" }
+                            ],
+                            correctId: 2,
+                            explanation: "男學生講咗「先に先生の研究室にレポートを出しに行かなければなりません」（要先去老師研究室交報告）。"
+                        },
+                        {
+                            qNo: 2,
+                            format: "tf",
+                            question_jp: "次の 授業は 2時からです。",
+                            question_zh: "下一堂課係 2 點開始。",
+                            options: [
+                                { id: 1, text: "○ True（正確）" },
+                                { id: 2, text: "× False（錯誤）" }
+                            ],
+                            correctId: 2,
+                            explanation: "女學生一開始講「次の授業は 1時半からです」（下一堂係 1 點半開始），所以係 False（×）。"
+                        }
+                    ]
+                },
+                {
+                    taskNo: 2,
+                    title: "Task 2：餐廳點餐（4選1 MC + 是非題）",
+                    dialogue: [
+                        { speaker: "N", label: "旁白", text_jp: "レストランで、男の 人が 店員と 話しています。" },
+                        { speaker: "M", label: "男（客）", text_jp: "すみません、カレーライスと コーヒーを お願いします。" },
+                        { speaker: "F", label: "女（店員）", text_jp: "カレーが 600円、コーヒーが 300円です。ランチセットなら 800円ですよ。" },
+                        { speaker: "M", label: "男（客）", text_jp: "そうですか。じゃあ、セットに します。" }
+                    ],
+                    questions: [
+                        {
+                            qNo: 3,
+                            format: "mc",
+                            question_jp: "男の 人は 全部で いくら 払いますか。",
+                            question_zh: "男人總共要畀幾多錢？",
+                            options: [
+                                { id: 1, text: "600円" },
+                                { id: 2, text: "800円" },
+                                { id: 3, text: "900円" },
+                                { id: 4, text: "1,000円" }
+                            ],
+                            correctId: 2,
+                            explanation: "男客最後決定叫午餐套餐「セットにします」，價錢係 800 円。"
+                        },
+                        {
+                            qNo: 4,
+                            format: "tf",
+                            question_jp: "カレーライスと コーヒーを 別々に 買うと 800円です。",
+                            question_zh: "咖喱飯同咖啡分開買係 800 円。",
+                            options: [
+                                { id: 1, text: "○ True（正確）" },
+                                { id: 2, text: "× False（錯誤）" }
+                            ],
+                            correctId: 2,
+                            explanation: "分開買係 600+300=900 円，800 円係套餐價。"
+                        }
+                    ]
+                }
+            ]
+        };
+
+        const DEMO_WRITTEN = {
+            vocab: {
+                title: "翻譯及字詞練習",
+                instruction: "選出最適合括號內容嘅漢字、假名或中文翻譯。",
+                passage: "",
+                questions: [
+                    {
+                        qNo: 1,
+                        prompt: "「図書館（としょかん）」の 意味（いみ）は どれですか。",
+                        options: [
+                            { id: 1, text: "食堂／飯堂" },
+                            { id: 2, text: "圖書館" },
+                            { id: 3, text: "課室" },
+                            { id: 4, text: "研究室" }
+                        ],
+                        correctId: 2,
+                        explanation: "図書館（としょかん）係圖書館；食堂（しょくどう）係飯堂。"
+                    },
+                    {
+                        qNo: 2,
+                        prompt: "あした 先生に レポートを （　　） 行きます。",
+                        options: [
+                            { id: 1, text: "出しに" },
+                            { id: 2, text: "返しに" },
+                            { id: 3, text: "遅れに" },
+                            { id: 4, text: "払いに" }
+                        ],
+                        correctId: 1,
+                        explanation: "「レポートを出す」意思係交報告。"
+                    }
+                ]
+            },
+            grammar: {
+                title: "文法練習",
+                instruction: "選出最適合填入（　）嘅文法助詞或活用形式。",
+                passage: "",
+                questions: [
+                    {
+                        qNo: 1,
+                        prompt: "もう 1時ですから、急がないと（　　）。",
+                        options: [
+                            { id: 1, text: "遅れます" },
+                            { id: 2, text: "遅れました" },
+                            { id: 3, text: "遅れないです" },
+                            { id: 4, text: "遅れてください" }
+                        ],
+                        correctId: 1,
+                        explanation: "「〜ないと〜」表示如果不……就會……，後接「遅れます」（會遲到）。"
+                    },
+                    {
+                        qNo: 2,
+                        prompt: "あしたの テストの ために、今晩 勉強（　　）。",
+                        options: [
+                            { id: 1, text: "しなければなりません" },
+                            { id: 2, text: "してもいいです" },
+                            { id: 3, text: "してはいけません" },
+                            { id: 4, text: "したことがありません" }
+                        ],
+                        correctId: 1,
+                        explanation: "「〜なければなりません」表示必須做某事。"
+                    }
+                ]
+            },
+            reading: {
+                title: "閱讀理解練習",
+                instruction: "閱讀以下短文，然後回答問題。",
+                passage: "わたしは 香港の 大学生です。毎週 月曜日から 金曜日まで 大学へ 行きます。朝は 8時に 起きて、バスで 大学へ 行きます。大学の 食堂は 安くて おいしいですから、よく 友達と 昼ごはんを 食べます。午後は 図書館で 日本語を 勉強します。",
+                questions: [
+                    {
+                        qNo: 1,
+                        prompt: "わたしの 大学への 行き方は どれですか。",
+                        options: [
+                            { id: 1, text: "歩いて 行きます。" },
+                            { id: 2, text: "バスで 行きます。" },
+                            { id: 3, text: "電車で 行きます。" },
+                            { id: 4, text: "自転車で 行きます。" }
+                        ],
+                        correctId: 2,
+                        explanation: "文章第三句提到「バスで大学へ行きます」（搭巴士去大學）。"
+                    },
+                    {
+                        qNo: 2,
+                        prompt: "文章の 内容と 合っている ものは どれですか。",
+                        options: [
+                            { id: 1, text: "大学の 食堂は 高いです。" },
+                            { id: 2, text: "毎日 7時に 起きます。" },
+                            { id: 3, text: "午後は 図書館で 日本語を 勉強します。" },
+                            { id: 4, text: "土曜日も 大学へ 行きます。" }
+                        ],
+                        correctId: 3,
+                        explanation: "最後一句明確講咗「午後は図書館で日本語を勉強します」。"
+                    }
+                ]
+            }
+        };
+
+        // ==========================================
+        // 全域狀態
+        // ==========================================
+        let currentTab = 'listening'; // vocab | grammar | reading | listening
+        let listeningData = JSON.parse(JSON.stringify(DEMO_LISTENING));
+        let listeningAnswers = {};
+        let isListeningSubmitted = false;
+
+        let writtenData = {
+            vocab: JSON.parse(JSON.stringify(DEMO_WRITTEN.vocab)),
+            grammar: JSON.parse(JSON.stringify(DEMO_WRITTEN.grammar)),
+            reading: JSON.parse(JSON.stringify(DEMO_WRITTEN.reading))
+        };
+        let writtenAnswers = { vocab: {}, grammar: {}, reading: {} };
+        let writtenSubmitted = { vocab: false, grammar: false, reading: false };
+
+        // 語音與播放狀態
+        let speechRate = 1.0;
+        let jaVoices = [], voiceNarrator = null, voiceMale = null, voiceFemale = null;
+        let playQueue = [], currentStepIndex = 0, isPlaying = false, isPaused = false;
+        let pauseTimeout = null, currentRunId = 0;
+        let audioCtx = null;
+
+        // ==========================================
+        // 初始化
+        // ==========================================
+        window.onload = function () {
+            lucide.createIcons();
+            initVoices();
+            if (speechSynthesis.onvoiceschanged !== undefined) {
+                speechSynthesis.onvoiceschanged = initVoices;
+            }
+            loadSavedSettings();
+            renderListeningExam();
+            switchTab('listening');
+        };
+
+        function loadSavedSettings() {
+            const key = localStorage.getItem('jasp_gemini_api_key') || '';
+            document.getElementById('apiKeyInput').value = key;
+            document.getElementById('matRef').value = localStorage.getItem('jasp_mat_ref') || '';
+            document.getElementById('matText').value = localStorage.getItem('jasp_mat_text') || '';
+            document.getElementById('matVocab').value = localStorage.getItem('jasp_mat_vocab') || '';
+            updateMaterialStats();
+        }
+
+        function saveMaterialsAndNotify() {
+            localStorage.setItem('jasp_gemini_api_key', document.getElementById('apiKeyInput').value.trim());
+            localStorage.setItem('jasp_mat_ref', document.getElementById('matRef').value);
+            localStorage.setItem('jasp_mat_text', document.getElementById('matText').value);
+            localStorage.setItem('jasp_mat_vocab', document.getElementById('matVocab').value);
+            updateMaterialStats();
+            showToast("已儲存 Gemini API Key 同三類教材內容！");
+        }
+
+        function updateMaterialStats() {
+            const total =
+                document.getElementById('matRef').value.trim().length +
+                document.getElementById('matText').value.trim().length +
+                document.getElementById('matVocab').value.trim().length;
+            document.getElementById('materialCountBadge').textContent = `${total} 字已載入`;
+        }
+
+        function handleFileUpload(event, textareaId) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const el = document.getElementById(textareaId);
+                el.value = (el.value ? el.value + "\n\n" : "") + e.target.result;
+                updateMaterialStats();
+                saveMaterialsAndNotify();
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        function toggleMaterialPanel() {
+            const body = document.getElementById('materialPanelBody');
+            const chev = document.getElementById('materialChevron');
+            body.classList.toggle('hidden');
+            chev.classList.toggle('-rotate-90');
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toastBox');
+            document.getElementById('toastMessage').textContent = msg;
+            box.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3500);
+        }
+
+        // ==========================================
+        // Web Audio Beep 提示音生成
+        // ==========================================
+        function playBeep(type = 'question') {
+            return new Promise(resolve => {
+                try {
+                    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                    const playTone = (freq, startOffset, duration) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + startOffset);
+                        gain.gain.setValueAtTime(0.001, audioCtx.currentTime + startOffset);
+                        gain.gain.exponentialRampToValueAtTime(0.18, audioCtx.currentTime + startOffset + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + startOffset + duration);
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(audioCtx.currentTime + startOffset);
+                        osc.stop(audioCtx.currentTime + startOffset + duration + 0.02);
+                    };
+
+                    if (type === 'task') {
+                        // Task 雙響提示音
+                        playTone(660, 0, 0.16);
+                        playTone(880, 0.22, 0.24);
+                        setTimeout(resolve, 520);
+                    } else {
+                        // Question 單響提示音
+                        playTone(784, 0, 0.22);
+                        setTimeout(resolve, 280);
+                    }
+                } catch (e) {
+                    resolve();
+                }
+            });
+        }
+
+        // ==========================================
+        // Web Speech API 語音初始化
+        // ==========================================
+        function initVoices() {
+            const allVoices = window.speechSynthesis.getVoices();
+            jaVoices = allVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ja'));
+            const statusEl = document.getElementById('voiceStatusText');
+            if (jaVoices.length === 0) {
+                statusEl.textContent = "未偵測到日文語音（仍可嘗試播放）";
+                return;
+            }
+            const findVoice = (keywords) => jaVoices.find(v => keywords.some(k => v.name.toLowerCase().includes(k)));
+            voiceFemale = findVoice(['nanami', 'kyoko', 'haruka', 'ayumi', 'o-ren', 'google 日本語']) || jaVoices[0];
+            voiceMale = findVoice(['keita', 'otoya', 'ichiro', 'hattori']) || jaVoices[Math.min(1, jaVoices.length - 1)] || jaVoices[0];
+            voiceNarrator = findVoice(['google 日本語', 'nanami', 'kyoko', 'haruka']) || jaVoices[0];
+            statusEl.textContent = `已就緒 (${jaVoices.length} 款日文語音)`;
+        }
+
+        function createUtterance(rawText, speakerType) {
+            const cleanText = (rawText || '').replace(/（[^）]*）/g, '').replace(/\([^)]*\)/g, '');
+            const utter = new SpeechSynthesisUtterance(cleanText);
+            utter.lang = 'ja-JP';
+            utter.rate = speechRate;
+            if (speakerType === 'M') {
+                if (voiceMale) utter.voice = voiceMale;
+                utter.pitch = (voiceMale && voiceFemale && voiceMale.name === voiceFemale.name) ? 0.80 : 0.92;
+            } else if (speakerType === 'F') {
+                if (voiceFemale) utter.voice = voiceFemale;
+                utter.pitch = (voiceMale && voiceFemale && voiceMale.name === voiceFemale.name) ? 1.22 : 1.08;
+            } else {
+                if (voiceNarrator) utter.voice = voiceNarrator;
+                utter.pitch = 1.0;
+            }
+            return utter;
+        }
+
+        function setSpeed(rate) {
+            speechRate = rate;
+            document.querySelectorAll('.speed-btn').forEach(btn => {
+                const val = parseFloat(btn.getAttribute('data-speed'));
+                btn.className = val === rate
+                    ? "speed-btn text-xs font-semibold px-2.5 py-1 rounded-lg bg-wafu-navy text-white cursor-pointer"
+                    : "speed-btn text-xs font-medium px-2.5 py-1 rounded-lg text-wafu-navy hover:bg-white cursor-pointer";
+            });
+            showToast(`語速已調至 ${rate}x`);
+        }
+
+        // ==========================================
+        // Podcast 全卷連播引擎
+        // ==========================================
+        function buildPodcastQueue() {
+            const queue = [];
+            (listeningData.tasks || []).forEach(task => {
+                // Task Beep
+                queue.push({ type: 'beep', beepType: 'task', status: `提示音：開始 ${task.title}` });
+                queue.push({ type: 'speech', speaker: 'N', text: `タスク ${task.taskNo}`, status: `旁白：タスク ${task.taskNo}` });
+                queue.push({ type: 'pause', ms: 700, status: '停頓中...' });
+
+                // 對話（每句之間自然停頓）
+                (task.dialogue || []).forEach(line => {
+                    queue.push({
+                        type: 'speech',
+                        speaker: line.speaker,
+                        text: line.text_jp,
+                        status: `${task.title}｜${line.label || line.speaker} 說話中...`
+                    });
+                    queue.push({ type: 'pause', ms: 650, status: '句間停頓...' });
+                });
+
+                // 逐題 Beep + 讀問題（畫面上隱藏）
+                (task.questions || []).forEach(q => {
+                    queue.push({ type: 'pause', ms: 700, status: '準備下一題...' });
+                    queue.push({ type: 'beep', beepType: 'question', status: `提示音：問題 ${q.qNo}` });
+                    queue.push({ type: 'speech', speaker: 'N', text: `問題 ${q.qNo}。${q.question_jp}`, status: `正在讀出：問題 ${q.qNo}（請留意選項）` });
+                    queue.push({ type: 'pause', ms: 1600, status: `作答停頓（問題 ${q.qNo}）...` });
+                });
+            });
+            return queue;
+        }
+
+        function togglePlayPodcast() {
+            if (isPlaying && !isPaused) { stopPlayback(); return; }
+            if (isPaused) { togglePause(); return; }
+            if (!('speechSynthesis' in window)) {
+                showToast("你的瀏覽器不支援語音朗讀，建議使用 Chrome / Safari / Edge。");
+                return;
+            }
+            stopPlayback();
+            playQueue = buildPodcastQueue();
+            currentStepIndex = 0;
+            isPlaying = true;
+            isPaused = false;
+            currentRunId++;
+            updatePlayUI();
+            runNextStep(currentRunId);
+        }
+
+        function togglePause() {
+            if (!isPlaying) return;
+            if (isPaused) {
+                isPaused = false;
+                window.speechSynthesis.resume();
+                document.getElementById('pauseBtnText').textContent = "暫停";
+                document.getElementById('waveIndicator').classList.add('playing');
+                if (!window.speechSynthesis.speaking) runNextStep(currentRunId);
+            } else {
+                isPaused = true;
+                window.speechSynthesis.pause();
+                clearTimeout(pauseTimeout);
+                document.getElementById('pauseBtnText').textContent = "繼續";
+                document.getElementById('waveIndicator').classList.remove('playing');
+                document.getElementById('playbackStatus').textContent = "已暫停";
+            }
+        }
+
+        function stopPlayback() {
+            currentRunId++;
+            clearTimeout(pauseTimeout);
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            isPlaying = false;
+            isPaused = false;
+            currentStepIndex = 0;
+            updatePlayUI();
+        }
+
+        function runNextStep(runId) {
+            if (runId !== currentRunId || isPaused) return;
+            if (currentStepIndex >= playQueue.length) {
+                isPlaying = false;
+                updatePlayUI();
+                document.getElementById('playbackStatus').textContent = "整份聽力 Podcast 播放完畢！請提交答題紙。";
+                document.getElementById('progressBar').style.width = '100%';
+                return;
+            }
+            const item = playQueue[currentStepIndex];
+            document.getElementById('playbackStatus').textContent = item.status;
+            document.getElementById('progressText').textContent = `${currentStepIndex + 1} / ${playQueue.length}`;
+            document.getElementById('progressBar').style.width = `${Math.round(((currentStepIndex + 1) / playQueue.length) * 100)}%`;
+
+            if (item.type === 'beep') {
+                playBeep(item.beepType).then(() => {
+                    if (runId !== currentRunId || isPaused) return;
+                    currentStepIndex++;
+                    runNextStep(runId);
+                });
+                return;
+            }
+            if (item.type === 'pause') {
+                pauseTimeout = setTimeout(() => {
+                    if (runId !== currentRunId || isPaused) return;
+                    currentStepIndex++;
+                    runNextStep(runId);
+                }, item.ms);
+                return;
+            }
+            const utter = createUtterance(item.text, item.speaker);
+            utter.onend = utter.onerror = () => {
+                if (runId !== currentRunId || isPaused) return;
+                currentStepIndex++;
+                runNextStep(runId);
+            };
+            window.speechSynthesis.speak(utter);
+        }
+
+        function updatePlayUI() {
+            const btnText = document.getElementById('playPodcastBtnText');
+            const pauseBtn = document.getElementById('pauseBtn');
+            const wave = document.getElementById('waveIndicator');
+            if (isPlaying) {
+                btnText.textContent = "停止 Podcast";
+                pauseBtn.disabled = false;
+                if (!isPaused) wave.classList.add('playing');
+                else wave.classList.remove('playing');
+            } else {
+                btnText.textContent = "播放整份聽力 Podcast";
+                pauseBtn.disabled = true;
+                document.getElementById('pauseBtnText').textContent = "暫停";
+                wave.classList.remove('playing');
+            }
+        }
+
+        // ==========================================
+        // 分頁切換
+        // ==========================================
+        function switchTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.className = "tab-btn flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border font-bold text-sm transition cursor-pointer bg-white border-wafu-sand text-wafu-muted hover:text-wafu-navy";
+            });
+            const active = document.getElementById(`tab-${tab}`);
+            if (active) {
+                active.className = "tab-btn flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border font-bold text-sm transition cursor-pointer bg-wafu-navy border-wafu-navy text-white shadow-md";
+            }
+
+            if (tab === 'listening') {
+                document.getElementById('section-listening').classList.remove('hidden');
+                document.getElementById('section-written').classList.add('hidden');
+            } else {
+                document.getElementById('section-listening').classList.add('hidden');
+                document.getElementById('section-written').classList.remove('hidden');
+                renderWrittenExam(tab);
+            }
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 渲染聽力答題紙（盲聽：提交前不顯示問題文字）
+        // ==========================================
+        function renderListeningExam() {
+            const container = document.getElementById('listeningTasksContainer');
+            container.innerHTML = '';
+
+            (listeningData.tasks || []).forEach(task => {
+                const card = document.createElement('section');
+                card.className = "bg-wafu-card rounded-2xl border border-wafu-sand shadow-sm overflow-hidden";
+
+                let questionsHtml = '';
+                (task.questions || []).forEach(q => {
+                    const selected = listeningAnswers[q.qNo];
+                    const isTF = q.format === 'tf';
+
+                    let optsHtml = q.options.map(opt => {
+                        let cls = "border-wafu-sand bg-white hover:border-wafu-navy/50";
+                        let badge = "bg-wafu-paper text-wafu-navy border-wafu-sand";
+                        if (isListeningSubmitted) {
+                            if (opt.id === q.correctId) {
+                                cls = "border-wafu-sage bg-emerald-50";
+                                badge = "bg-wafu-sage text-white border-wafu-sage";
+                            } else if (selected === opt.id) {
+                                cls = "border-wafu-accent bg-red-50";
+                                badge = "bg-wafu-accent text-white border-wafu-accent";
+                            } else {
+                                cls = "border-wafu-sand/60 bg-slate-50 opacity-70";
+                            }
+                        } else if (selected === opt.id) {
+                            cls = "border-wafu-navy bg-wafu-navy/5 ring-1 ring-wafu-navy";
+                            badge = "bg-wafu-navy text-white border-wafu-navy";
+                        }
+                        return `
+                            <button type="button" ${isListeningSubmitted ? 'disabled' : ''} onclick="selectListeningOpt(${q.qNo}, ${opt.id})" class="text-left p-3 rounded-xl border transition flex items-center gap-3 cursor-pointer disabled:cursor-default ${cls}">
+                                <span class="w-6 h-6 rounded-md border flex items-center justify-center text-xs font-bold shrink-0 ${badge}">${opt.id}</span>
+                                <span class="font-jp text-sm text-wafu-ink">${opt.text}</span>
+                            </button>
+                        `;
+                    }).join('');
+
+                    questionsHtml += `
+                        <div class="p-4 rounded-xl bg-wafu-paper/50 border border-wafu-sand space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="bg-wafu-navy text-white text-xs font-bold px-2.5 py-1 rounded-lg">問題 ${q.qNo}</span>
+                                    <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-white border border-wafu-sand text-wafu-muted">
+                                        ${isTF ? '是非題 (True / False)' : '四選一 MC'}
+                                    </span>
+                                </div>
+                                ${!isListeningSubmitted ? `<span class="text-[11px] text-wafu-accent font-medium">🔒 題目已隱藏（盲聽模式）</span>` : ''}
+                            </div>
+                            ${isListeningSubmitted ? `
+                                <div class="p-3 bg-white rounded-lg border border-wafu-sand/80 text-sm">
+                                    <p class="font-jp font-bold text-wafu-navy">${q.question_jp}</p>
+                                    <p class="text-xs text-wafu-muted mt-0.5">${q.question_zh || ''}</p>
+                                    <p class="text-xs text-wafu-sage mt-1.5 font-medium">解說：${q.explanation || ''}</p>
+                                </div>
+                            ` : ''}
+                            <div class="grid grid-cols-1 ${isTF ? 'sm:grid-cols-2' : 'sm:grid-cols-2'} gap-2.5">
+                                ${optsHtml}
+                            </div>
+                        </div>
+                    `;
+                });
+
+                // 提交後解鎖對話原文
+                let scriptHtml = '';
+                if (isListeningSubmitted) {
+                    const lines = (task.dialogue || []).map(l => `
+                        <div class="text-xs leading-relaxed">
+                            <span class="font-bold ${l.speaker === 'M' ? 'text-blue-700' : l.speaker === 'F' ? 'text-rose-700' : 'text-slate-600'}">[${l.label || l.speaker}]</span>
+                            <span class="font-jp text-wafu-ink ml-1">${l.text_jp}</span>
+                        </div>
+                    `).join('');
+                    scriptHtml = `
+                        <div class="mt-3 p-4 rounded-xl bg-slate-50 border border-wafu-sand space-y-1.5">
+                            <p class="text-xs font-bold text-wafu-navy mb-2">已解鎖對話原文 (Script)</p>
+                            ${lines}
+                        </div>
+                    `;
+                }
+
+                card.innerHTML = `
+                    <div class="px-5 py-3 bg-slate-50/80 border-b border-wafu-sand flex items-center justify-between">
+                        <h3 class="font-bold text-sm text-wafu-navy">${task.title}</h3>
+                        <span class="text-xs text-wafu-muted">${(task.questions || []).length} 題</span>
+                    </div>
+                    <div class="p-4 sm:p-5 space-y-4">
+                        ${questionsHtml}
+                        ${scriptHtml}
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function selectListeningOpt(qNo, optId) {
+            if (isListeningSubmitted) return;
+            listeningAnswers[qNo] = optId;
+            renderListeningExam();
+        }
+
+        function submitListeningExam() {
+            isListeningSubmitted = true;
+            let total = 0, correct = 0;
+            (listeningData.tasks || []).forEach(t => {
+                (t.questions || []).forEach(q => {
+                    total++;
+                    if (listeningAnswers[q.qNo] === q.correctId) correct++;
+                });
+            });
+            document.getElementById('listeningScoreSummary').innerHTML = `
+                <span class="font-bold text-wafu-navy">成績：${correct} / ${total} 題答對</span>
+                <span class="text-xs text-wafu-muted ml-2">（已解鎖所有問題原文與對話腳本）</span>
+            `;
+            document.getElementById('submitListeningBtn').classList.add('hidden');
+            renderListeningExam();
+            showToast(`批改完成！你答對咗 ${correct} / ${total} 題。`);
+        }
+
+        // ==========================================
+        // 渲染筆試區（翻譯及字詞 / 文法 / 閱讀）
+        // ==========================================
+        function renderWrittenExam(tab) {
+            const data = writtenData[tab];
+            const answers = writtenAnswers[tab];
+            const submitted = writtenSubmitted[tab];
+
+            document.getElementById('writtenTitle').textContent = data.title || tab;
+            document.getElementById('writtenInstruction').textContent = data.instruction || '';
+            document.getElementById('writtenMetaBadge').textContent = `${document.getElementById('difficultySelect').value.split('（')[0]}`;
+
+            const passageBox = document.getElementById('readingPassageBox');
+            if (data.passage) {
+                passageBox.textContent = data.passage;
+                passageBox.classList.remove('hidden');
+            } else {
+                passageBox.classList.add('hidden');
+            }
+
+            const container = document.getElementById('writtenQuestionsContainer');
+            container.innerHTML = '';
+
+            (data.questions || []).forEach(q => {
+                const selected = answers[q.qNo];
+                const optsHtml = q.options.map(opt => {
+                    let cls = "border-wafu-sand bg-white hover:border-wafu-navy/50";
+                    let badge = "bg-wafu-paper text-wafu-navy border-wafu-sand";
+                    if (submitted) {
+                        if (opt.id === q.correctId) { cls = "border-wafu-sage bg-emerald-50"; badge = "bg-wafu-sage text-white border-wafu-sage"; }
+                        else if (selected === opt.id) { cls = "border-wafu-accent bg-red-50"; badge = "bg-wafu-accent text-white border-wafu-accent"; }
+                        else { cls = "border-wafu-sand/60 bg-slate-50 opacity-70"; }
+                    } else if (selected === opt.id) {
+                        cls = "border-wafu-navy bg-wafu-navy/5 ring-1 ring-wafu-navy";
+                        badge = "bg-wafu-navy text-white border-wafu-navy";
+                    }
+                    return `
+                        <button type="button" ${submitted ? 'disabled' : ''} onclick="selectWrittenOpt('${tab}', ${q.qNo}, ${opt.id})" class="text-left p-3 rounded-xl border transition flex items-center gap-3 cursor-pointer disabled:cursor-default ${cls}">
+                            <span class="w-6 h-6 rounded-md border flex items-center justify-center text-xs font-bold shrink-0 ${badge}">${opt.id}</span>
+                            <span class="font-jp text-sm text-wafu-ink">${opt.text}</span>
+                        </button>
+                    `;
+                }).join('');
+
+                const card = document.createElement('div');
+                card.className = "bg-wafu-card rounded-2xl border border-wafu-sand shadow-sm p-5 space-y-3.5";
+                card.innerHTML = `
+                    <p class="font-jp font-bold text-sm sm:text-base text-wafu-navy">
+                        <span class="inline-block bg-wafu-navy/10 text-wafu-navy text-xs px-2 py-0.5 rounded mr-2">Q${q.qNo}</span>
+                        ${q.prompt}
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${optsHtml}</div>
+                    ${submitted ? `<p class="text-xs text-wafu-sage font-medium pt-2 border-t border-wafu-sand/60">解說：${q.explanation || ''}</p>` : ''}
+                `;
+                container.appendChild(card);
+            });
+
+            document.getElementById('submitWrittenBtn').classList.toggle('hidden', submitted);
+            document.getElementById('writtenScoreSummary').textContent = submitted ? "已批改，可按上方重新生成新題目" : "選擇好答案後按「批改本部分」查看成績與詳細解說";
+        }
+
+        function selectWrittenOpt(tab, qNo, optId) {
+            if (writtenSubmitted[tab]) return;
+            writtenAnswers[tab][qNo] = optId;
+            renderWrittenExam(tab);
+        }
+
+        function submitWrittenExam() {
+            const tab = currentTab;
+            writtenSubmitted[tab] = true;
+            const qs = writtenData[tab].questions || [];
+            const correct = qs.filter(q => writtenAnswers[tab][q.qNo] === q.correctId).length;
+            renderWrittenExam(tab);
+            document.getElementById('writtenScoreSummary').innerHTML = `<span class="font-bold text-wafu-navy">本部分成績：${correct} / ${qs.length} 題答對</span>`;
+            showToast(`批改完成！你答對咗 ${correct} / ${qs.length} 題。`);
+        }
+
+        function loadDemoForCurrentTab() {
+            if (currentTab === 'listening') {
+                stopPlayback();
+                listeningData = JSON.parse(JSON.stringify(DEMO_LISTENING));
+                listeningAnswers = {};
+                isListeningSubmitted = false;
+                document.getElementById('submitListeningBtn').classList.remove('hidden');
+                document.getElementById('listeningScoreSummary').textContent = "完成所有題號後按右邊「提交全卷」核對答案並解鎖問題原文";
+                renderListeningExam();
+            } else {
+                writtenData[currentTab] = JSON.parse(JSON.stringify(DEMO_WRITTEN[currentTab]));
+                writtenAnswers[currentTab] = {};
+                writtenSubmitted[currentTab] = false;
+                renderWrittenExam(currentTab);
+            }
+            showToast("已重新載入內建示範卷！");
+        }
+
+        // ==========================================
+        // Gemini API 結合三類教材出題
+        // ==========================================
+        async function generateCurrentTab() {
+            const apiKey = document.getElementById('apiKeyInput').value.trim();
+            if (!apiKey) {
+                showToast("請先喺頂部「教材庫與 AI 設定」貼上你嘅 Gemini API Key！");
+                document.getElementById('materialPanelBody').classList.remove('hidden');
+                return;
+            }
+            localStorage.setItem('jasp_gemini_api_key', apiKey);
+
+            const diff = document.getElementById('difficultySelect').value;
+            const comp = document.getElementById('complexitySelect').value;
+            const topic = document.getElementById('customTopicInput').value.trim();
+
+            const matRef = document.getElementById('matRef').value.trim().slice(0, 3000);
+            const matText = document.getElementById('matText').value.trim().slice(0, 4000);
+            const matVocab = document.getElementById('matVocab').value.trim().slice(0, 3000);
+
+            const materialContext = (matRef || matText || matVocab)
+                ? `\n\n【用戶上傳嘅考試範圍教材，請嚴格限制出題範圍喺以下內容入面】：\n- 題目參考：\n${matRef || '無'}\n- 課文：\n${matText || '無'}\n- 詞庫：\n${matVocab || '無'}`
+                : `\n\n（用戶未上傳特定教材，請按一般中大 JASP 課程程度出題。）`;
+
+            const btn = document.getElementById('generateSectionBtn');
+            const btnText = document.getElementById('generateSectionBtnText');
+            btn.disabled = true;
+            btnText.textContent = "AI 分析教材並出題中...";
+
+            try {
+                let prompt = '';
+                if (currentTab === 'listening') {
+                    prompt = `請為中大 JASP 學生生成一份仿 JLPT 嘅日文聽力 Podcast 模擬卷，包含 2 個 Task。
+每個 Task 必須有：
+- 旁白 (speaker: "N") 與男女雙角色對話 (speaker: "M" 和 "F")。
+- 每個 Task 下面有 2 條問題（混合 format: "mc" 四選一 及 format: "tf" 是非題，options id 為 1..4 或 1..2）。
+- 難度：${diff}｜複雜度：${comp}｜主題：${topic || '依教材或大學生日常'}
+- 所有解說使用繁體中文（香港語氣）。
+${materialContext}
+請只回傳 JSON：{ "tasks": [ { "taskNo": 1, "title": "...", "dialogue": [ { "speaker": "N/M/F", "label": "...", "text_jp": "..." } ], "questions": [ { "qNo": 1, "format": "mc/tf", "question_jp": "...", "question_zh": "...", "options": [ { "id": 1, "text": "..." } ], "correctId": 1, "explanation": "..." } ] } ] }`;
+                } else {
+                    const tabMap = { vocab: '翻譯及字詞', grammar: '文法', reading: '閱讀理解' };
+                    prompt = `請為中大 JASP 學生生成「${tabMap[currentTab]}」練習，共 4 條四選一 MC 題。
+難度：${diff}｜複雜度：${comp}｜主題：${topic || '依教材或大學生日常'}
+${currentTab === 'reading' ? '請喺 passage 欄位提供一篇約 150-250 字嘅日文短文。' : 'passage 留空字串 ""。'}
+所有解說使用繁體中文（香港語氣）。
+${materialContext}
+請只回傳 JSON：{ "title": "${tabMap[currentTab]}練習", "instruction": "...", "passage": "...", "questions": [ { "qNo": 1, "prompt": "...", "options": [ { "id": 1, "text": "..." } ], "correctId": 1, "explanation": "..." } ] }`;
+                }
+
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: { responseMimeType: "application/json" }
+                    })
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const json = await res.json();
+                const parsed = JSON.parse(json.candidates[0].content.parts[0].text);
+
+                if (currentTab === 'listening') {
+                    stopPlayback();
+                    listeningData = parsed;
+                    listeningAnswers = {};
+                    isListeningSubmitted = false;
+                    document.getElementById('submitListeningBtn').classList.remove('hidden');
+                    document.getElementById('listeningScoreSummary').textContent = "完成所有題號後按右邊「提交全卷」核對答案並解鎖問題原文";
+                    renderListeningExam();
+                } else {
+                    writtenData[currentTab] = parsed;
+                    writtenAnswers[currentTab] = {};
+                    writtenSubmitted[currentTab] = false;
+                    renderWrittenExam(currentTab);
+                }
+                showToast("AI 已成功根據你嘅設定生成新練習！");
+            } catch (err) {
+                console.error(err);
+                showToast("AI 生成失敗，請確認 API Key 是否有效或稍後再試。");
+            } finally {
+                btn.disabled = false;
+                btnText.textContent = "AI 生成本部分練習";
+            }
+        }
+    </script>
+</body>
+</html>
